@@ -1,0 +1,10 @@
+{
+  "sheet": "开罗站",
+  "format_family": "fig_english_single",
+  "gender": "女子",
+  "expected_sha256": "6e3e2080f1e744b34dbdff237d0107e11533fa8403f512d16f39cd68ed232b88",
+  "pdf_source": "/Users/hu/Desktop/垂直体操ocr/参考pdf整理/FIG/2026-世界杯开罗/2026世界杯开罗站.pdf",
+  "gt_source": "单项女子.xlsx#开罗站",
+  "row_count": 42,
+  "notes": "WAG 4 器械单项决赛，含跳马双跳双行"
+}

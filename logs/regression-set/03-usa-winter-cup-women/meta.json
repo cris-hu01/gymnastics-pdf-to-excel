@@ -1,0 +1,10 @@
+{
+  "sheet": "美国冬季杯",
+  "format_family": "usa_winter_cup",
+  "gender": "女子",
+  "expected_sha256": "f58b626ff3302be63c381537f3dfedd1f49ee1bba33c7dc8dbb298929017cab5",
+  "pdf_source": "/Users/hu/Desktop/垂直体操ocr/参考pdf整理/USAG/2026-美国冬季杯女子/2026美国冬季杯——女子成绩.pdf",
+  "gt_source": "全能女子.xlsx#美国冬季杯",
+  "row_count": 19,
+  "notes": "全能 + Session 筛选（只 Senior 2W）"
+}

@@ -1,0 +1,43 @@
+{
+  "consumed_at": "2026-04-22T03:31:22Z",
+  "tag": "doc_inconsistency__总E分",
+  "category": "rule_clarification",
+  "column": "总E分",
+  "scope": "references",
+  "trigger": "user_direct",
+  "evidence": {
+    "gt_audit_pre_fix": {
+      "file": "对比验证/男子全能决赛/标准Excel.xlsx",
+      "rows_inconsistent": 5,
+      "rows_total": 8,
+      "old_formula_ΣE_ΣP_diff": [
+        {"runner": "桥本大辉", "ΔE": 0.300, "Δ总分": 0.100},
+        {"runner": "张博恒", "ΔE": 0.100},
+        {"runner": "塞弗特", "ΔE": 0.200},
+        {"runner": "冈慎之助", "ΔE": 0.200},
+        {"runner": "马林诺夫", "ΔE": 0.100}
+      ]
+    },
+    "new_formula_ΣE_ΣP_ΣB": {
+      "rows_inconsistent": 0,
+      "rows_total": 8,
+      "note": "GT 修复 桥本双杠 B=0.1, 得分=14.433 后 8/8 自洽"
+    },
+    "code_consistency": {
+      "common_py_lines": "267, 333-337",
+      "schema_md_line": 80,
+      "code_already_correct": true,
+      "doc_outdated": "extraction-rules.md:166"
+    }
+  },
+  "fix": {
+    "file": "references/extraction-rules.md",
+    "lines": "166-169",
+    "diff_summary": "总E分公式从 ΣE+ΣP 改为 总分-总D-加点 (等价 ΣE+ΣP+ΣB)"
+  },
+  "regression": {
+    "scope": "references_only",
+    "skipped_reason": "纯文档措辞改动,代码 (common.py:333-337) 早已按新公式实现; actual_xlsx 输出不变,5/5 等价已通过",
+    "tier_per_step8c": "references → 全量 5/5 (但代码不变可豁免)"
+  }
+}

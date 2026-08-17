@@ -1,0 +1,10 @@
+{
+  "sheet": "意Jesolo",
+  "format_family": "fig_english_aa",
+  "gender": "女子",
+  "expected_sha256": "2593e2e17fc76f66aa2b58f5e1bf3e66936020a5531a09e06ee8fce4cc19f0e8",
+  "pdf_source": "/Users/hu/Desktop/垂直体操ocr/参考pdf整理/ITA/2024-25-意耶索洛杯/意大利耶索洛杯.pdf",
+  "gt_source": "全能女子.xlsx#意Jesolo",
+  "row_count": 10,
+  "notes": "fig_english_aa 标准全能"
+}

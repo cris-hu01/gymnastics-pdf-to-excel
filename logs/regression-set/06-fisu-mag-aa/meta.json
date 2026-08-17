@@ -1,0 +1,9 @@
+{
+  "sheet": "Sheet1",
+  "format_family": "fisu_aa",
+  "gender": "男子",
+  "expected_sha256": "18fd9d7609fccccc95f989f74cc905d34de93119bf4b821248b18493aae433ff",
+  "pdf_source": "/Users/hu/Desktop/垂直体操ocr/对比验证/大运会男子全能决赛/原始PDF.pdf",
+  "gt_source": "对比验证/大运会男子全能决赛/标准Excel.xlsx",
+  "notes": "FISU 大运会男子全能决赛(Messe Essen, 数据页 p157-158)。GT 为 8 人子集(compare.py 只校验配对行); 2026-06-10 端到端实测: parser 18 人, 配对 8 人, 368/368 cell = 100%"
+}

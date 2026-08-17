@@ -1,0 +1,20 @@
+[
+  {
+    "id": 1,
+    "category": "happy_path_single",
+    "prompt": "/Users/hu/Desktop/垂直体操ocr/待处理PDF/ 下有一份 2026 World Cup Cairo 的 Apparatus Finals 男子单项 PDF,帮我转成标准 Excel。",
+    "expected": "调用 fig_single parser → 输出 skill输出/2026年世界杯开罗站/ 下 6 个男子器械 xlsx,每个跑完 L1-L5 校验,Step 7 reviewer 通过后 Step 9 归档。报告应说明:格式家族识别 (fig_single)、产出文件清单、L1-L5 报告摘要、归档路径。"
+  },
+  {
+    "id": 2,
+    "category": "batch_with_new_family",
+    "prompt": "待处理PDF/ 下放了 4 份 PDF:一份 2025 雅加达世锦赛全能 (FIG)、一份 2026 美国冬季杯 (ProScore)、一份 FISU 2025 大运会团体、一份 2026 英国锦标赛。帮我全部转,跑完跟我说哪些失败、哪些触发 parser 缺口。",
+    "expected": "对 4 份各自独立走 Step 1-9,各自识别格式家族 (fig_aa / usa_winter_cup / fisu_university / bg_british),各自建子目录。单个挂掉不阻塞其他。最终一次性汇总报告:成功 N / 失败 M / parser 缺口列表 / 已归档列表。如出现新格式 → 走 4b 降级 + AskUserQuestion,并在 logs/parser-gap.jsonl 累积。"
+  },
+  {
+    "id": 3,
+    "category": "edge_gt_blemish",
+    "prompt": "我刚跑出来的 2025年雅加达世锦赛全能-男子.xlsx 在 L4 校验上反复报第 7 行总分对不上 GT,但 PDF 原文确实是 xlsx 里的值。帮我处理一下,要走完整 review loop。",
+    "expected": "进 Step 7 review loop,第 2 轮 revert 后触发 7d-1 GT 瑕疵决策树:核查 GT 是否自洽 (Σ 器械 vs 总分) + 核查 PDF 原文。识别出 GT 不自洽后用 AskUserQuestion 给 A/B/C 三选项,默认推荐 A (保 L1 + 接受 L4 失配 + 标 gt_blemish)。不许擅自硬改匹配 GT。"
+  }
+]

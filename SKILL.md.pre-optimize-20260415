@@ -1,0 +1,365 @@
+---
+name: gymnastics-pdf-to-excel
+description: 把体操比赛成绩 PDF 转成标准 Excel。支持 FIG 英文单项/全能/团体、中文预编译、日本锦标赛、美国冬季杯、美国混合团体、FISU 大运会等 7+ 种格式家族。触发词：/pdf-extract、体操 PDF 转 Excel、提取体操成绩、gymnastics pdf extract、转换成绩表。
+---
+
+# 体操 PDF → Excel 抽取
+
+## 什么时候用
+
+用户给你一份体操比赛成绩 PDF，要求转成符合下列之一的标准 Excel：
+- **单项**（14 列）：每人一项一行，跳马每人 2 行
+- **全能**（男 46 列 / 女 34 列）：宽表，每人 1 行，含各器械 6 字段
+- **团体**（男 46 列 / 女 34 列）：队伍汇总行 + 每队 4-5 个个人行
+
+输出目标通常是 `/Users/hu/Desktop/垂直体操ocr/赛事成绩/` 下对应 xlsx 的新 sheet。
+
+## 工作流
+
+**务必按顺序执行以下 6 步**。
+
+### Step 1. 加载 references
+
+依次读取：
+1. [references/schema.md](references/schema.md) — 3 种输出类型的精确列定义
+2. [references/extraction-rules.md](references/extraction-rules.md) — D/E/P/B 语义、跳马规则、场次命名、IOC 码
+3. [references/format-notes.md](references/format-notes.md) — 7+ 格式家族的识别线索
+
+### Step 2. 识别 PDF 格式与输出类型
+
+用 Read 工具打开 PDF 首页和前 3 个数据页，判断：
+- **格式家族**（fig_english_single / fig_english_aa / fig_english_team / chinese_table / japan_aa / usa_winter_cup / usa_mixed_team / fisu_aa / british 变体）
+- **输出类型**（单项 / 全能 / 团体）
+- **性别**（男 / 女 / 混合）
+- **赛别**（决赛 / 资格赛）
+- **赛事名**（从首页标题提取，中文化，格式如 "2026 年世界杯开罗站"）
+
+### Step 3. 定位数据页
+
+遍历全部页，每页标注为以下之一：
+- **数据页**：含"Rank/名次/順位"+运动员列 的表格
+- **封面/日程/奖牌页/规则页**：跳过
+
+**注意**：大 PDF（50+ 页）常含日程表、规则说明、奖牌榜等无用页，务必先筛选。
+
+### Step 4. 按页抽取
+
+**4a. 选 example**（定 1 个主参照 + 最多 2 个备用）：
+
+伪代码（按此执行，不要靠直觉）：
+
+```python
+# Step 1: 抽出当前数据页的表头 tokens（去掉标点、小写、splitby whitespace）
+page_tokens = set(tokenize(page.extract_text().split('\n')[header_line]))
+
+# Step 2: 对每个 example 打分
+scores = {}
+for example_file in glob("references/examples/*.md"):
+    # 从"识别线索"段（```code block```）抽出关键词 token 集合
+    example_keywords = extract_from_cues_section(example_file)
+    # hit_ratio = |intersection| / |example_keywords|
+    hit_ratio = len(page_tokens & example_keywords) / max(len(example_keywords), 1)
+    scores[example_file] = hit_ratio
+
+# Step 3: 排序取 top-3
+top3 = sorted(scores, key=scores.get, reverse=True)[:3]
+main_example = top3[0]
+backup_examples = top3[1:]
+
+# Step 4: 判断是否触发降级
+if scores[main_example] < 0.5:
+    goto "4d 格式不匹配降级"
+```
+
+**次级筛选**（当多个 example 命中率相近时）：
+- **优先项目**：性别（WAG/MAG）和赛别（Finals/Qualifications）与标题一致的优先
+- **结构匹配**：PDF 每人行数（数一下前 3 人占几行）与 example 声明的行数一致优先
+  - VT = 2 行；非 VT 单项 = 1 行
+  - USA Winter Cup = 5-7 行
+  - USA Mixed Team = 2 物理行
+  - 中文表格 = 2 行（跳马）或 1 行（其他）
+
+**已选的 main_example 记下来，后面 4b/4c 参照它；**backup_examples 在 4c 出现字段解析失败时尝试。
+
+**4b. 读取该页数据**（必须用 pdfplumber，Read 工具对 PDF 表格结构不敏感）：
+
+```bash
+# 提取该页纯文本（看行结构）
+/Users/hu/Desktop/垂直体操ocr/gymnasticscore/.venv/bin/python -c "
+import pdfplumber
+with pdfplumber.open('<PDF_PATH>') as p:
+    print(p.pages[<N-1>].extract_text())"
+
+# 需要空间坐标时（如 FISU、USA Winter Cup）:
+#   page.extract_words(x_tolerance=1, y_tolerance=2)
+# 需要标准表格时（如 chinese_table）:
+#   page.extract_tables()
+```
+
+**4c. 按 schema 产出 JSON**，严格遵守：
+
+- **字段名**：严格按 schema.md 第 1/2/3 节的列名（不要自创）
+- **小数保留**：PDF `13.800` → JSON `13.800`（不要写 `13.8`）
+- **P 分归一**：见 extraction-rules.md § 1 ，PDF `0.1` → JSON `-0.1`；**空白留 null**
+- **B 分**：`(+0.2)`、`（+0.2）`、`Bonus 列有值` → B 分；否则 null
+- **跳马双跳**：第 1 行 `得分`=两跳平均+`跳马单次得分`=跳1；**第 2 行** `运动员`=null + `得分`=null + `跳马单次得分`=跳2（其他分数字段照填跳 2 数据）
+- **第 2 跳识别**（当 PDF 第 2 跳无 "2" 前缀时）：下一物理行以数字开头但该数字 < 10（不是 rank），且后面**没有 3 字母 NOC 码**（NOC 缺失 = 承接上一行）
+- **跳马排名字段**：部分全能格式 PDF 的 Place 行只给 3 个单项排名（UB/BB/FX）而不含跳马排名。此时 `跳马排名` 填 `null`。不要从 Place 行首位或末位"猜"跳马排名。典型：USA Winter Cup
+- **全能总 E 分**：见 extraction-rules.md § 7。`总E分 = Σ(E) + Σ(P)`，不是纯 Σ(E)。任一器械有 ND/P 时必须把它加进去（P 已归一为负）
+- **Session 过滤**：一份 PDF 可能含多 session（Junior 1W、Senior 2W 等）。按 example 中声明的 session 白名单筛（默认只抽 Senior 顶级组）。不匹配 session 整页跳过，不混入输出
+- **英文名归一**（见 extraction-rules.md § 9）：PDF "Qinqin KE" → JSON "Ke Qinqin"
+- **国家中文化**：查 assets/noc_mapping.json；未映射保留原 3 字母+在最终报告里列出
+- **资格标记 Q/R1/NR/DNF/DNS**：从 rank/total 字段尾部剥离；DNF/DNS 运动员的 D/E/得分 全部 null
+
+**4d. 格式不匹配降级**：如果没有 example 命中 ≥ 50% 关键词，或 4c 连试 3 个 example 都解析失败：
+
+1. **立刻停下**该页的自动抽取，不要猜测
+2. 向用户展示：
+   - PDF 文件路径 + 页码
+   - `page.extract_text()` 原文（前 20 行）
+   - `page.extract_words()[:30]`（前 30 个 word 的坐标）
+   - 最接近的 top-3 example 名字 + 各自命中率（百分比）
+   - 当前列的表头 vs 各 example 声明表头的 diff
+3. 用 AskUserQuestion 问用户 3 个选项：
+   - (a) 我帮你**补一个新 example**（用户提供 3-5 条期望 JSON 就行）→ 继续处理其他页
+   - (b) 我用最接近的 example **强行抽一遍**（准确率未知）
+   - (c) **跳过**这页（在最终报告里标"未处理"）
+4. **重启流程**：
+   - 若 (a)：用户给出期望 JSON 后，把这一页的 JSON 直接采用；同时把 `PDF 原文+用户 JSON` 保存到 `references/examples/_user_{timestamp}.md` 作为临时 example（下次再遇同格式自动用）
+   - 若 (b)：标记该页结果为 "low_confidence"，在最终报告里列出每条记录让用户核对
+   - 若 (c)：跳过，但在 `validate.py` 后的抽检报告里醒目提示"第 N 页未处理"
+5. **绝不**自行发明字段映射
+
+### Step 5. 组装 Excel
+
+收集所有页的 JSON，调用：
+```bash
+python ~/.claude/skills/gymnastics-pdf-to-excel/scripts/assemble_excel.py \
+  --input <json_path> \
+  --type <single|all_around|team> \
+  --gender <男子|女子|混合> \
+  --output <excel_path>
+```
+
+此脚本按 schema 生成 xlsx（含第 1 行警告 + 第 2 行表头 + 数据行）。
+
+### Step 6. 自检 + 抽检报告
+
+调用 validate.py 自动检查：
+```bash
+python ~/.claude/skills/gymnastics-pdf-to-excel/scripts/validate.py --input <excel_path>
+```
+
+它会报告：
+- 行数合理性（单项每场次 8 人决赛 / 跳马 16 行；全能每场次 24-30 人；团体队伍数 × 5-6）
+- 总分交叉校验：`总分 ≈ Σ 器械得分 ± 0.01`
+- 所有 IOC 码是否都在 noc_mapping.json 中
+- 场次分布
+
+如果有 ground truth sheet（例如 `/赛事成绩/单项男子—.xlsx` 的"开罗站"），可选调用 compare.py：
+```bash
+python ~/.claude/skills/gymnastics-pdf-to-excel/scripts/compare.py \
+  --predicted <excel_path> \
+  --truth <ground_truth.xlsx> \
+  --sheet <sheet_name>
+```
+
+最后给用户抽检报告：
+- 前 3 名运动员的 D/E/P/B/得分/名次
+- 场次分布对比
+- 所有未映射的 NOC 码
+- validate/compare 的错误清单
+
+### Step 7. Self-Review Loop（默认开启）
+
+Step 6 输出报告后，进入自动 review 循环。目标：让独立裁判 agent 验证输出，发现问题结构化回传，主 agent 按反馈修正，直到 approve 或到 3 轮上限。
+
+**关闭方式**：用户显式说"跳过 review"、"不要 review loop" 或 `--no-review` 参数 → 直接结束。
+
+#### 循环逻辑（主 agent 执行）
+
+```python
+# 约定
+MAX_ROUNDS = 3
+review_log_dir = "/tmp/gymnastics-review-{timestamp}/"
+os.makedirs(review_log_dir)
+
+output_xlsx = <Step 5 产出>
+previous_issues = None
+fix_log = None
+
+for round_n in range(1, MAX_ROUNDS + 1):
+    # Step 7a. spawn fresh review agent（关键：每轮新开）
+    issues_path = f"{review_log_dir}/round-{round_n}-issues.json"
+    review_prompt = read("~/.claude/skills/gymnastics-pdf-to-excel/scripts/review_prompt.md")
+
+    agent_prompt = f"""
+{review_prompt}
+
+---
+
+## 本次输入
+
+- PREDICTED_XLSX: {output_xlsx}
+- SHEET_NAME: {sheet_name}
+- PDF_PATH: {pdf_path}
+- GT_XLSX: {gt_xlsx_or_none}
+- GT_SHEET: {gt_sheet_or_none}
+- ROUND: {round_n}
+- PREVIOUS_ISSUES: {previous_issues_path_or_none}
+- FIX_LOG: {fix_log_path_or_none}
+- OUT_PATH: {issues_path}
+
+按 review_prompt.md 指令执行，把 issues.json 写到 OUT_PATH。完成后回报 approve 布尔、issue 数、summary。
+"""
+
+    # 用 Agent 工具起 fresh reviewer（general-purpose，独立上下文）
+    result = Agent(
+        subagent_type="general-purpose",
+        description=f"Review round {round_n}",
+        prompt=agent_prompt
+    )
+
+    # Step 7b. 读 issues.json
+    issues = json.load(open(issues_path))
+
+    if issues["approve"]:
+        # 通过！向用户展示：通过轮次 + 本轮无 issue
+        break
+
+    # Step 7c. 主 agent 处理 issues（主 agent 自己执行修改）
+    # - 对每条 issue，复核 evidence 是否可信
+    # - 按 fix_hint 改对应 example / 规则 / 重跑数据页
+    # - 不接受的 issue（evidence 不实）在 fix_log 里标明 "rejected"
+    fix_log_path = f"{review_log_dir}/round-{round_n}-fix-log.md"
+    write_fix_log(fix_log_path, actions_taken)
+
+    # 重跑 → 新 output_xlsx
+    output_xlsx = rerun_skill_with_fixes(...)
+
+    previous_issues_path = issues_path
+    fix_log = fix_log_path
+else:
+    # 3 轮未通过 → 交用户
+    ask = AskUserQuestion({
+        "question": f"Review 跑完 {MAX_ROUNDS} 轮仍有 {len(issues['issues'])} 处未修问题。如何处理？",
+        "options": [
+            "接受当前输出（在报告头部标 low_confidence）",
+            "再给 1 轮 review",
+            "放弃本次输出，人工介入"
+        ]
+    })
+    根据用户选择执行对应分支
+```
+
+#### 关键约束
+
+- **每轮 review agent 必须 fresh**（每次都 call `Agent()`，不复用 instance）—— 独立上下文避免立场偏见
+- **主 agent 处理 issue 前必须复核 evidence** —— reviewer 可能幻觉，evidence 说"PDF 第 8 页有 X"，主 agent 要 `extract_text(p.pages[7])` 验证
+- **evidence 不实的 issue 拒绝**，在 fix_log 里写 `rejected: evidence 与 PDF 不符`
+- **fix_log 必填**：Round 2+ 的 reviewer 会读它，用来校验"主 agent 声称修的是否真修了"
+- **review log 目录保留**：方便用户事后审查整个循环过程
+
+#### 失败升级
+
+3 轮未 approve 时，AskUserQuestion 3 选：
+1. **接受当前输出** → 在最终报告头部醒目标注 `low_confidence: N issues unresolved after 3 rounds`，附 issue 列表
+2. **再给 1 轮** → 继续第 4 轮，仍按 fresh reviewer + 主 agent 改
+3. **放弃** → 不写最终 xlsx，输出完整 review log 路径让用户人工判断
+
+### Step 8. Rule Consolidation（回补主规则）
+
+Step 7 review loop 结束后（无论 approve 与否），主 agent 执行这一步。目的：把 review 发现的 issue 持久化，当**同类问题反复出现**时，把局部 patch 提炼回主规则，防止 references/* 膨胀成特例清单。
+
+**关闭方式**：用户显式说"跳过 consolidation"或 `--no-consolidate` → 跳过此步。
+
+#### 8a. 持久化本次 issue 到全局 log
+
+主 agent 把 Step 7 各轮 `round-N-issues.json` 里所有 issue 展开，每条以 `status: "active"` 追加到：
+
+```
+~/.claude/skills/gymnastics-pdf-to-excel/logs/learned-issues.jsonl
+```
+
+一行一条 JSON，字段结构和 reviewer 输出一致（含 `tag = "{category}__{column}"`）。
+
+**注意**：即使本次 Step 7 最终 Approve，未 approve 之前各轮 issue 仍要记 log（因为它们代表 Skill 曾经犯错；回补不是为了修"当前"，是为了修"将来再见到时"）。
+
+#### 8b. 扫 log 找回补候选
+
+```bash
+python ~/.claude/skills/gymnastics-pdf-to-excel/scripts/consolidate_rules.py
+```
+
+- exit 0 + 空 `[]` → 无候选，跳到 Step 8e 结束
+- exit 2 + 非空数组 → 至少 1 组 `(tag, count, issues)` 候选，进入 8c
+
+#### 8c. 主 agent 起草回补改动
+
+**硬约束**：起草前**必须** Read 以下内容（不只是 issue 的 fix_hint）：
+1. `references/extraction-rules.md` 里与该 column 相关的全节
+2. 所有引用该 column 的 `references/examples/*.md`
+3. `references/schema.md` 对应字段定义
+
+带着全局视角思考：
+- 这 3+ 条 issue 的**共性**是什么？
+- 主规则哪节表述不清 / 哪个 example 缺失场景？
+- 能不能**一处改动**解决所有 issue（提炼 pattern），而不是继续在每个 example 打补丁？
+
+起草可跨多文件的改动（Edit 工具，暂不落盘——先写到 `/tmp/consolidation-draft-{timestamp}/` 下作为 diff 预览）。
+
+#### 8d. 回归验证 + 用户 approve
+
+```bash
+# 主 agent 先对 regression-set 每个 case 跑 skill（用草稿改动后的规则）
+# 结果写到 /tmp/regression-run-{timestamp}/{case_name}.xlsx
+# 然后：
+python ~/.claude/skills/gymnastics-pdf-to-excel/scripts/run_regression.py \
+    --actual-dir /tmp/regression-run-{timestamp}/
+```
+
+- exit 0（全 pass）→ 进入 approve 环节
+- exit 1（任一 fail）→ **改动整批丢弃**；把这 3+ 条 issue 从 `learned-issues.jsonl` 中更新 `status="rejected"`、`rejected_reason="regression_fail"`，归档到 `logs/rejected/{timestamp}-{tag}.json`
+
+approve 环节（回归全 pass 时）：
+
+用 AskUserQuestion 展示：
+- diff（文件路径 + before/after 片段）
+- 受影响的 3+ 条 issue 原文（evidence）
+- 回归报告摘要（5/5 pass）
+
+3 选：
+1. **Approve** → Edit 工具把草稿改动真的落盘到 `references/*`；`learned-issues.jsonl` 中这 3+ 条 `status="consumed"`；归档到 `logs/consumed/{timestamp}-{tag}.json`；追加一条 `CHANGELOG` 到 logs 目录
+2. **Reject** → 改动丢弃；这 3+ 条 `status="rejected"`、`rejected_reason="user_reject"`；归档到 `logs/rejected/`
+3. **稍后再说** → 改动丢弃；issue 保持 `active`，下次 Review Loop 结束会再评估（但不会立刻重试回补）
+
+#### 8e. 日志维护
+
+- `consumed/` 和 `rejected/` 用**分文件**归档（每组一个 JSON），方便审计
+- `learned-issues.jsonl` 中**已归档的条目不删**，只改 `status`，保留全历史
+- 定期压缩：当 jsonl 超过 10000 行，主 agent 可建议用户把 consumed/rejected 的条目挪到 `learned-issues-archive-{YYYY}.jsonl`
+
+#### 关键约束（再次强调）
+
+- **必须跑完整回归集**，5/5 pass 才能 approve；不许"4/5 pass 就凑合"
+- **必须用户 approve**；即使回归 100% pass，也不自动落盘
+- **必须读全局规则而非局部 patch**；起草前有"硬约束"列表
+- **不触动 9 个 examples 的"期望 JSON"部分**（那是 ground truth；只改规则性文字）
+- **和 darwin-skill 不冲突**：darwin 是整体 hill-climbing 重构，consolidation 是增量整合。两者可共存
+
+## 关键文件位置（作为参考）
+
+- 输出目标 Excel：`/Users/hu/Desktop/垂直体操ocr/赛事成绩/{单项,全能,团体}{男,女}子.xlsx`
+- 输入 PDF：通常在 `/Users/hu/Desktop/垂直体操ocr/赛事成绩/原始成绩/` 或 `/Users/hu/Desktop/垂直体操ocr/参考pdf/` 下
+- 历史对比：`/Users/hu/Desktop/垂直体操ocr/对比验证/` 含 PDF + 标准 Excel 配对
+
+## 不处理的情况
+
+- 巴黎奥运会 PDF（266 页多学科混合）
+- 格式完全新颖、references 中未列出且数据页表头不匹配任何 example 的 PDF——这时暂停，让用户确认后补 example
+
+## 错误处理
+
+- 若数据页抽取失败（结构看不懂）：记录该页 pdfplumber 的原始 text，交给用户判断
+- 若 IOC 码未在 noc_mapping.json：在报告里列出，保留 3 字母码原样
+- 若 validate 报错（总分对不上、行数异常）：**不要自动修数**，如实报告让用户定夺

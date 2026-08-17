@@ -1,0 +1,10 @@
+{
+  "sheet": "开罗站",
+  "format_family": "fig_english_single",
+  "gender": "男子",
+  "expected_sha256": "a70f3a508eb241ee049de06c86f6d2c1453f513482f646658e3f06e38b310588",
+  "pdf_source": "/Users/hu/Desktop/垂直体操ocr/参考pdf整理/FIG/2026-世界杯开罗/2026世界杯开罗站.pdf",
+  "gt_source": "单项男子—.xlsx#开罗站",
+  "row_count": 58,
+  "notes": "MAG 4 器械单项决赛，含跳马双跳双行"
+}

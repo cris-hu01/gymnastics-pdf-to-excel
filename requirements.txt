@@ -1,0 +1,7 @@
+# gymnastics-pdf-to-excel 运行时依赖（顶层）
+# 完整锁定版本见 requirements.lock.txt（.venv 的 pip freeze 快照）
+
+pdfplumber    # PDF 文本/表格抽取（核心）
+pandas        # 数据组装
+openpyxl      # xlsx 读写
+PyMuPDF       # L5 双 parser 交叉诊断（validate_parser_diff.py，缺失时该层自动 skip）

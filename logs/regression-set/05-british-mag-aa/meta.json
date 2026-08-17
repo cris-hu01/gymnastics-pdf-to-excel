@@ -1,0 +1,10 @@
+{
+  "sheet": "英锦赛",
+  "format_family": "fig_english_aa",
+  "gender": "男子",
+  "expected_sha256": "c0e43d07322b3a0bfee7b79dabd8e4f6ede7be049286e7141167028a8016b988",
+  "pdf_source": "/Users/hu/Desktop/垂直体操ocr/参考pdf整理/BG/2026-英国锦标赛/2026英锦赛-男子全能.pdf",
+  "gt_source": "全能男子—.xlsx#英锦赛",
+  "row_count": 10,
+  "notes": "British 变体 AA 表头简化"
+}

@@ -1,0 +1,28 @@
+{
+ "timestamp": "2026-07-29T14:31:23",
+ "tag": "doc_inconsistency__B分",
+ "issues": [
+  {
+   "category": "doc_inconsistency",
+   "column": "B分",
+   "severity": "yellow",
+   "event": "2022年全国体操冠军赛",
+   "claim": "schema.md §2 写'B分 在全能中全部留空(历史惯例)', 但 2026 参照与本次均填入, 且不填会使 D+E+P+B=得分 恒等式失效",
+   "evidence": "reviewer 对抗性复核确认 B分 值逐位来自 PDF'加分'列; 2026 全能-男子 14 处/女子 11 处同样填入",
+   "fix": "建议 rule-consolidation 修订 schema.md 该条(需用户 approve)",
+   "status": "consumed",
+   "timestamp": "2026-07-29T14:06:00",
+   "round": 1,
+   "tag": "doc_inconsistency__B分",
+   "consumed_at": "2026-07-29T14:31:23",
+   "resolution": "schema.md L75 改为'照录/反推(差值<0.01留空)'; extraction-rules §1 补全能场景。GT 验证 128/128 一致"
+  }
+ ],
+ "diff_summary": [
+  "references/schema.md L75: 'B分在全能中全部留空' → '照录 Bonus 列; 未单列时由 得分−D−E−P 反推, 差值<0.01 留空'",
+  "references/extraction-rules.md §1 B分来源: 新增全能/团体页场景说明"
+ ],
+ "gate": "用 6 个回归 case 的 expected.xlsx 验证: 128/128 器械块满足 D+E+P+B=得分, B分非空 17 个(旧文案称全部留空, 与 GT 直接矛盾), 三条断言 0 违反",
+ "gate_caveat": "未跑端到端 PDF 回归(meta.json 未记录各 case 数据页号); 本次为纯文档修订, parser 代码路径未变",
+ "approved_by": "user (2026-07-29 '我同意你走规则回补流程')"
+}
